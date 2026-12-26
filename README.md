@@ -1,47 +1,59 @@
-# CANsniffer — Pibiger SavvyCAN-FD tooling
+# TARS CAN monitor
 
-Workspace support for **[CAN/CAN-FD Setup Plan](https://docs.pibiger-tech.com/home/usb-to-can-fd-series/savvycanfd/quick-start-guide)** workflows: SavvyCAN + optional Python decoding.
+Watch CAN frames arrive, compare two captures by arbitration ID, and decode signals with a DBC file. Start with the included log to check the decoder without connecting an adapter.
 
-## Quick start
+[Sample data](templates/sample_candump.txt) · [Capture checklist](docs/PASSIVE_CAPTURE_CHECKLIST.md) · [TARS desktop](https://github.com/RobertSloan22/TARS-Automotive-Repair-Specialist) · [TARS on YouTube](https://www.youtube.com/@RobertSloan-kd6jo)
 
-1. **Windows install** — Follow [docs/SETUP_WINDOWS.md](docs/SETUP_WINDOWS.md) (driver, SavvyCAN, verification).
-2. **Live monitor (browser UI)** — Follow [docs/RUN_ON_WINDOWS.md](docs/RUN_ON_WINDOWS.md): install PEAK PCAN-Basic driver, run `install_python_tools.ps1`, launch `python -m web.app`, open <http://localhost:8000>.
-3. **Passive sniffing** — Use [docs/PASSIVE_CAPTURE_CHECKLIST.md](docs/PASSIVE_CAPTURE_CHECKLIST.md) before attaching to a live bus.
-4. **ECU mapping** — Fill [templates/capture_matrix.csv](templates/capture_matrix.csv) and [docs/ECU_MAPPING_WORKFLOW.md](docs/ECU_MAPPING_WORKFLOW.md).
-5. **Python pipeline** — See [scripts/README.md](scripts/README.md) (Phase 5 checks: [VALIDATION_AND_GUARDRAILS.md](docs/VALIDATION_AND_GUARDRAILS.md)).
-6. **Optional Linux** — [docs/LINUX_SOCKETCAN_TOOLS.md](docs/LINUX_SOCKETCAN_TOOLS.md) (`can-utils`, SocketCAN).
+![CANsniffer Monitor shows 15 sample frames, the eight distinct CAN IDs and a count for each ID](docs/images/monitor.png)
 
-Requires **Python 3.11+** on PATH (`python`) or Windows **py** launcher — see [docs/PYTHON_OPTIONAL_WINDOWS.md](docs/PYTHON_OPTIONAL_WINDOWS.md).
+*The monitor is displaying synthetic frames. The left pane lists the newest frames first. The right pane counts how often each ID appears.*
+
+## Decode your first two frames
+
+Use Python 3.11 or newer. Run these commands from the repository root in Windows PowerShell.
 
 ```powershell
-cd C:\Users\rstec\cansniffer
 .\scripts\install_python_tools.ps1
-.\.venv\Scripts\Activate.ps1
-python scripts\decode_sample.py templates\minimal_example.dbc templates\sample_candump.txt
+.\.venv\Scripts\python.exe scripts/decode_sample.py templates/minimal_example.dbc templates/sample_candump.txt
 ```
 
-## Project layout
+<details>
+<summary>macOS and Linux</summary>
 
-| Path | Purpose |
-|------|---------|
-| `docs/SETUP_WINDOWS.md` | Driver + SavvyCAN + Device Manager checks |
-| `docs/PASSIVE_CAPTURE_CHECKLIST.md` | Listen-only, wiring, termination, baseline |
-| `docs/ECU_MAPPING_WORKFLOW.md` | Controlled sessions + SavvyCAN tips |
-| `docs/LINUX_SOCKETCAN_TOOLS.md` | Optional Phase 4: `can-utils`, SocketCAN, WSL caveat |
-| `docs/VALIDATION_AND_GUARDRAILS.md` | Phase 5: log quality, DBC versioning, injection policy |
-| `docs/PYTHON_OPTIONAL_WINDOWS.md` | Python `venv` + smoke test |
-| `templates/capture_matrix.csv` | Test matrix template |
-| `requirements.txt` | `python-can`, `cantools`, `pandas`, `matplotlib`, `flask` |
-| `scripts/` | Log helpers and DBC decode examples |
-| `web/` | Browser monitor app (Flask + SSE, PEAK PCAN-USB live source) |
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python scripts/decode_sample.py templates/minimal_example.dbc templates/sample_candump.txt
+```
 
-## External references
+</details>
 
-- [Pibiger SavvyCAN-FD Quick Start](https://docs.pibiger-tech.com/home/usb-to-can-fd-series/savvycanfd/quick-start-guide)
-- [SavvyCAN releases](https://github.com/collin80/SavvyCAN/releases)
-- [SavvyCAN connection docs](https://savvycan.com/docs/connectionwindow.html)
+Both frames have ID `0x123`. The [example DBC](templates/minimal_example.dbc) calls the first byte `AliveCounter`. It changes from `2A` to `2B`, so you should see `ExampleMsg.AliveCounter` go from **42 to 43**. Use a DBC that matches your vehicle when working with your own logs.
 
-## Legal / safety
+## Choose a capture method
 
-Only sniff or interact with buses you **own** or have **written authorization** to access. Passive listen-only reduces risk but does not remove liability.
-# CanSniffer-Tars-UDS-Address-Mapping-Tool
+| Equipment | Where to start |
+| --- | --- |
+| PEAK PCAN-USB on Windows | Install [PCAN-Basic](docs/RUN_ON_WINDOWS.md) and run the local monitor below. |
+| Pibiger SavvyCAN-FD | Follow the [SavvyCAN setup guide](docs/SETUP_WINDOWS.md) and export a compatible text log for the Python scripts. |
+| SocketCAN on Linux | Use the [Linux capture guide](docs/LINUX_SOCKETCAN_TOOLS.md) to record a candump log. |
+
+### Run the PCAN monitor
+
+Only capture on a vehicle or bench you have permission to use. Review the [passive capture checklist](docs/PASSIVE_CAPTURE_CHECKLIST.md) first. The live monitor requires a PEAK adapter and its driver.
+
+```powershell
+.\.venv\Scripts\python.exe -m flask --app web.app run --host 127.0.0.1 --port 8000
+```
+
+Open [the monitor](http://127.0.0.1:8000), select the channel and bitrate for your setup, and leave **Listen-only** checked. Choose **Start**, then **Stop** and **Save session to captures/**. Review saved text files for identifying data before sharing them.
+
+## Compare two captures
+
+Record equal time windows and change one condition between them. Note the conditions in the [capture matrix](templates/capture_matrix.csv). Run the following command in your Python environment with the two filenames you saved.
+
+```sh
+python scripts/compare_id_activity.py captures/baseline.txt captures/stimulus.txt
+```
+
+The script ranks IDs by the absolute change in frame count. An ID can carry different data at a constant rate, so compare payloads too. Treat a change as a lead until you can reproduce it. The [mapping workflow](docs/ECU_MAPPING_WORKFLOW.md) and [validation guide](docs/VALIDATION_AND_GUARDRAILS.md) explain how to document the evidence.
